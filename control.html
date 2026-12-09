@@ -1,0 +1,376 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Challenge Controller • KILLUAA</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body class="page">
+    <main class="control-shell">
+        <header class="topbar">
+            <a class="wordmark" href="index.html"><span class="live-dot"></span> KILLUAA</a>
+            <a class="text-link" href="overlay.html" target="_blank" rel="noopener">Open OBS overlay ↗</a>
+        </header>
+
+        <section class="page-heading">
+            <div class="eyebrow">YOUR STREAM • YOUR GOALS</div>
+            <h1>Challenge <span>control</span></h1>
+            <p>Create goals, track kills, and switch the active challenge whenever you want.</p>
+        </section>
+
+        <section class="controller-layout">
+            <div class="panel live-panel">
+                <div class="panel-heading">
+                    <div>
+                        <div class="panel-kicker"><span class="live-dot"></span> ACTIVE CHALLENGE</div>
+                        <h2 id="activeName">Loading challenge...</h2>
+                    </div>
+                    <label class="select-wrap">
+                        <span class="sr-only">Choose active challenge</span>
+                        <select id="activeSelect" aria-label="Choose active challenge"></select>
+                    </label>
+                </div>
+
+                <div class="progress-copy">
+                    <span id="progressLabel">0 / 100 kills</span>
+                    <span id="progressPercent">0%</span>
+                </div>
+                <div class="progress-track" role="progressbar" id="progressBar" aria-label="Challenge progress" aria-valuemin="0" aria-valuemax="100">
+                    <div class="progress-fill" id="progressFill"></div>
+                </div>
+                <div class="deadline" id="deadline"></div>
+
+                <div class="kill-counter">
+                    <div class="counter-caption">KILLS FOR THIS CHALLENGE</div>
+                    <div class="counter-number" id="kills">0</div>
+                    <div class="buttons">
+                        <button class="button button-quiet" id="minusButton" type="button" aria-label="Remove one kill">−</button>
+                        <button class="button button-primary" id="plusButton" type="button">+1 KILL</button>
+                    </div>
+                    <button class="reset-button" id="resetButton" type="button">Reset this challenge</button>
+                </div>
+                <div class="overlay-size-control">
+                    <div class="size-heading">
+                        <div>
+                            <div class="counter-caption">OBS OVERLAY SIZE</div>
+                            <div class="size-description">Resize the stream overlay live</div>
+                        </div>
+                        <output id="overlayScaleLabel" for="overlayScale">100%</output>
+                    </div>
+                    <div class="size-controls">
+                        <button class="button button-quiet size-step" id="scaleDown" type="button" aria-label="Reduce overlay size">−</button>
+                        <input id="overlayScale" type="range" min="70" max="140" step="5" value="100" aria-label="OBS overlay size">
+                        <button class="button button-quiet size-step" id="scaleUp" type="button" aria-label="Increase overlay size">+</button>
+                    </div>
+                </div>
+            </div>
+
+            <section class="panel manage-panel" aria-labelledby="manageTitle">
+                <div class="manage-heading">
+                    <div>
+                        <div class="panel-kicker">GROW YOUR GOALS</div>
+                        <h2 id="manageTitle">Challenge list</h2>
+                    </div>
+                    <button class="button button-small" id="newButton" type="button">＋ New</button>
+                </div>
+                <div class="challenge-list" id="challengeList"></div>
+
+                <form class="challenge-form" id="challengeForm">
+                    <div class="form-heading">
+                        <h3 id="formTitle">Edit challenge</h3>
+                        <button class="text-button" id="cancelEdit" type="button" hidden>Cancel</button>
+                    </div>
+                    <label>
+                        <span>Challenge name</span>
+                        <input id="nameInput" name="name" type="text" maxlength="48" placeholder="e.g. Sniper kills" required>
+                    </label>
+                    <div class="form-row">
+                        <label>
+                            <span>Kill target</span>
+                            <input id="targetInput" name="target" type="number" min="1" step="1" value="100" required>
+                        </label>
+                        <label>
+                            <span>Start date</span>
+                            <input id="startInput" name="start" type="date" required>
+                        </label>
+                    </div>
+                    <label>
+                        <span>Finish by</span>
+                        <input id="endInput" name="end" type="date" required>
+                    </label>
+                    <button class="button button-primary save-button" type="submit" id="saveButton">Save changes</button>
+                    <p class="form-hint">Each challenge keeps its own kill count. Add a new one for your next goal.</p>
+                </form>
+            </section>
+        </section>
+        <footer class="page-footer"><a href="index.html">← Challenge hub</a><span>HUNT AS ONE • KILLUAA GAMING</span></footer>
+    </main>
+
+    <script>
+        const STORAGE_KEY = "killuaaChallenges";
+        const ACTIVE_KEY = "killuaaActiveChallenge";
+        const SCALE_KEY = "killuaaOverlayScale";
+        const channel = "BroadcastChannel" in window ? new BroadcastChannel("kill-challenge") : null;
+        const byId = (id) => document.getElementById(id);
+
+        function localDateString(date) {
+            return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+        }
+
+        function addOneMonth(date) {
+            const nextMonth = new Date(date.getFullYear(), date.getMonth() + 1, 1);
+            const lastDay = new Date(nextMonth.getFullYear(), nextMonth.getMonth() + 1, 0).getDate();
+            return localDateString(new Date(nextMonth.getFullYear(), nextMonth.getMonth(), Math.min(date.getDate(), lastDay)));
+        }
+
+        function getDefaultChallenge() {
+            const today = new Date();
+            return {
+                id: "sniper-monthly",
+                name: "Sniper kills",
+                target: 100,
+                startDate: localDateString(new Date(today.getFullYear(), today.getMonth(), 1)),
+                endDate: localDateString(new Date(today.getFullYear(), today.getMonth() + 1, 0)),
+                kills: Number(localStorage.getItem("killuaaKills")) || 0
+            };
+        }
+
+        const storedChallenges = JSON.parse(localStorage.getItem(STORAGE_KEY) || "null");
+        let challenges = Array.isArray(storedChallenges) && storedChallenges.length
+            ? storedChallenges
+            : [getDefaultChallenge()];
+        let activeId = localStorage.getItem(ACTIVE_KEY) || challenges[0].id;
+        let editingId = null;
+        let overlayScale = Math.min(140, Math.max(70, Number(localStorage.getItem(SCALE_KEY)) || 100));
+
+        if (!challenges.some((challenge) => challenge.id === activeId)) {
+            activeId = challenges[0].id;
+        }
+
+        function activeChallenge() {
+            return challenges.find((challenge) => challenge.id === activeId);
+        }
+
+        function formatDate(dateString) {
+            if (!dateString) return "No date set";
+            return new Date(`${dateString}T00:00:00`).toLocaleDateString(undefined, {
+                month: "short",
+                day: "numeric",
+                year: "numeric"
+            });
+        }
+
+        function persistAndBroadcast() {
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(challenges));
+            localStorage.setItem(ACTIVE_KEY, activeId);
+            localStorage.setItem("killuaaKills", String(activeChallenge().kills));
+            localStorage.setItem(SCALE_KEY, String(overlayScale));
+            const message = { type: "state", challenges, activeId, scale: overlayScale };
+            if (channel) channel.postMessage(message);
+            render();
+        }
+
+        function setEditing(challenge) {
+            editingId = challenge ? challenge.id : null;
+            byId("formTitle").textContent = challenge ? "Edit challenge" : "Create a challenge";
+            byId("saveButton").textContent = challenge ? "Save changes" : "Add challenge";
+            byId("cancelEdit").hidden = !challenge;
+            byId("nameInput").value = challenge ? challenge.name : "";
+            byId("targetInput").value = challenge ? challenge.target : 100;
+            if (challenge) {
+                byId("startInput").value = challenge.startDate;
+                byId("endInput").value = challenge.endDate;
+            } else {
+                const today = new Date();
+                byId("startInput").value = localDateString(today);
+                byId("endInput").value = addOneMonth(today);
+            }
+        }
+
+        function render() {
+            const active = activeChallenge();
+            if (!active) return;
+
+            byId("overlayScale").value = String(overlayScale);
+            byId("overlayScaleLabel").textContent = `${overlayScale}%`;
+            byId("activeName").textContent = active.name;
+            byId("kills").textContent = active.kills.toLocaleString();
+            byId("progressLabel").textContent = `${active.kills.toLocaleString()} / ${active.target.toLocaleString()} kills`;
+            const percent = Math.min(100, Math.round((active.kills / active.target) * 100));
+            byId("progressPercent").textContent = `${percent}%`;
+            byId("progressFill").style.width = `${percent}%`;
+            byId("progressBar").setAttribute("aria-valuenow", String(percent));
+            byId("deadline").textContent = `${formatDate(active.startDate)} — ${formatDate(active.endDate)}`;
+
+            const activeSelect = byId("activeSelect");
+            activeSelect.replaceChildren();
+            challenges.forEach((challenge) => {
+                const option = document.createElement("option");
+                option.value = challenge.id;
+                option.textContent = challenge.name;
+                option.selected = challenge.id === activeId;
+                activeSelect.append(option);
+            });
+
+            const list = byId("challengeList");
+            list.replaceChildren();
+            challenges.forEach((challenge) => {
+                const item = document.createElement("article");
+                item.className = `challenge-item${challenge.id === activeId ? " is-active" : ""}`;
+                const details = document.createElement("div");
+                details.className = "challenge-details";
+                const title = document.createElement("strong");
+                title.textContent = challenge.name;
+                const summary = document.createElement("span");
+                summary.textContent = `${challenge.kills.toLocaleString()} / ${challenge.target.toLocaleString()} kills`;
+                details.append(title, summary);
+
+                const actions = document.createElement("div");
+                actions.className = "challenge-actions";
+                if (challenge.id !== activeId) {
+                    const activate = document.createElement("button");
+                    activate.className = "text-button";
+                    activate.type = "button";
+                    activate.textContent = "Activate";
+                    activate.addEventListener("click", () => {
+                        activeId = challenge.id;
+                        setEditing(activeChallenge());
+                        persistAndBroadcast();
+                    });
+                    actions.append(activate);
+                } else {
+                    const activeBadge = document.createElement("span");
+                    activeBadge.className = "active-badge";
+                    activeBadge.textContent = "LIVE";
+                    actions.append(activeBadge);
+                }
+                const edit = document.createElement("button");
+                edit.className = "text-button";
+                edit.type = "button";
+                edit.textContent = "Edit";
+                edit.addEventListener("click", () => setEditing(challenge));
+                actions.append(edit);
+
+                if (challenges.length > 1) {
+                    const remove = document.createElement("button");
+                    remove.className = "text-button remove-button";
+                    remove.type = "button";
+                    remove.textContent = "Remove";
+                    remove.setAttribute("aria-label", `Remove ${challenge.name}`);
+                    remove.addEventListener("click", () => {
+                        challenges = challenges.filter((entry) => entry.id !== challenge.id);
+                        if (editingId === challenge.id) setEditing(activeChallenge());
+                        if (activeId === challenge.id) activeId = challenges[0].id;
+                        if (!editingId) setEditing(activeChallenge());
+                        persistAndBroadcast();
+                    });
+                    actions.append(remove);
+                }
+
+                item.append(details, actions);
+                list.append(item);
+            });
+        }
+
+        function changeKills(amount) {
+            const active = activeChallenge();
+            active.kills = Math.max(0, active.kills + amount);
+            persistAndBroadcast();
+        }
+
+        function changeOverlayScale(amount) {
+            overlayScale = Math.min(140, Math.max(70, overlayScale + amount));
+            persistAndBroadcast();
+        }
+
+        byId("overlayScale").addEventListener("input", (event) => {
+            overlayScale = Number(event.target.value);
+            persistAndBroadcast();
+        });
+        byId("scaleDown").addEventListener("click", () => changeOverlayScale(-5));
+        byId("scaleUp").addEventListener("click", () => changeOverlayScale(5));
+        byId("activeSelect").addEventListener("change", (event) => {
+            activeId = event.target.value;
+            setEditing(activeChallenge());
+            persistAndBroadcast();
+        });
+        byId("plusButton").addEventListener("click", () => changeKills(1));
+        byId("minusButton").addEventListener("click", () => changeKills(-1));
+        byId("resetButton").addEventListener("click", () => {
+            activeChallenge().kills = 0;
+            persistAndBroadcast();
+        });
+        byId("newButton").addEventListener("click", () => {
+            setEditing(null);
+            byId("nameInput").focus();
+        });
+        byId("cancelEdit").addEventListener("click", () => setEditing(activeChallenge()));
+        byId("challengeForm").addEventListener("submit", (event) => {
+            event.preventDefault();
+            const name = byId("nameInput").value.trim();
+            const target = Number(byId("targetInput").value);
+            const startDate = byId("startInput").value;
+            const endDate = byId("endInput").value;
+            if (!name || !Number.isInteger(target) || target < 1 || !startDate || !endDate || endDate < startDate) {
+                byId("endInput").setCustomValidity(endDate && startDate && endDate < startDate
+                    ? "Finish date must be on or after the start date."
+                    : "");
+                byId("endInput").reportValidity();
+                return;
+            }
+            byId("endInput").setCustomValidity("");
+
+            if (editingId) {
+                const challenge = challenges.find((entry) => entry.id === editingId);
+                challenge.name = name;
+                challenge.target = target;
+                challenge.startDate = startDate;
+                challenge.endDate = endDate;
+            } else {
+                const challenge = {
+                    id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+                    name,
+                    target,
+                    startDate,
+                    endDate,
+                    kills: 0
+                };
+                challenges.push(challenge);
+                activeId = challenge.id;
+                editingId = challenge.id;
+            }
+            setEditing(activeChallenge());
+            persistAndBroadcast();
+        });
+
+        function receiveState(data) {
+            if (data && data.type === "state" && Array.isArray(data.challenges) && data.challenges.length) {
+                challenges = data.challenges;
+                activeId = data.activeId;
+                if (Number.isFinite(Number(data.scale))) overlayScale = Math.min(140, Math.max(70, Number(data.scale)));
+                if (!challenges.some((challenge) => challenge.id === activeId)) activeId = challenges[0].id;
+                render();
+            }
+        }
+
+        if (channel) channel.addEventListener("message", (event) => receiveState(event.data));
+        window.addEventListener("storage", (event) => {
+            if (event.key === STORAGE_KEY || event.key === ACTIVE_KEY || event.key === SCALE_KEY) {
+                const latest = JSON.parse(localStorage.getItem(STORAGE_KEY) || "null");
+                const latestActiveId = localStorage.getItem(ACTIVE_KEY);
+                overlayScale = Math.min(140, Math.max(70, Number(localStorage.getItem(SCALE_KEY)) || 100));
+                if (Array.isArray(latest) && latest.length) {
+                    challenges = latest;
+                    activeId = latestActiveId;
+                    if (!challenges.some((challenge) => challenge.id === activeId)) activeId = challenges[0].id;
+                    render();
+                }
+            }
+        });
+
+        setEditing(activeChallenge());
+        persistAndBroadcast();
+    </script>
+</body>
+</html>

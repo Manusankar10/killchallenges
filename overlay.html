@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>KILLUAA Challenge Overlay</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body class="overlay-page">
+    <main class="overlay" aria-live="polite">
+        <div class="overlay-topline">
+            <span class="logo"><span class="live-dot"></span> KILLUAA</span>
+            <span class="game">PUBG PC</span>
+        </div>
+        <div class="overlay-label">LIVE KILL CHALLENGE</div>
+        <h1 class="overlay-challenge" id="challengeName">Sniper kills</h1>
+        <div class="overlay-counter">
+            <span class="kills" id="kills">0</span>
+            <span class="goal" id="goal">/ 100</span>
+        </div>
+        <div class="overlay-progress" role="progressbar" id="progressBar" aria-label="Challenge progress" aria-valuemin="0" aria-valuemax="100">
+            <div class="overlay-progress-fill" id="progressFill"></div>
+        </div>
+        <div class="overlay-meta">
+            <span id="progressText">0% COMPLETE</span>
+            <span id="dateRange"></span>
+        </div>
+        <div class="overlay-footer">HUNT AS ONE <span>•</span> KILLUAA GAMING</div>
+    </main>
+
+    <script>
+        const STORAGE_KEY = "killuaaChallenges";
+        const ACTIVE_KEY = "killuaaActiveChallenge";
+        const SCALE_KEY = "killuaaOverlayScale";
+        const channel = "BroadcastChannel" in window ? new BroadcastChannel("kill-challenge") : null;
+
+        function updateScale(scale) {
+            const value = Math.min(140, Math.max(70, Number(scale) || 100));
+            document.documentElement.style.setProperty("--overlay-zoom", String(value / 100));
+        }
+
+        function formatDate(dateString) {
+            if (!dateString) return "";
+            return new Date(`${dateString}T00:00:00`).toLocaleDateString(undefined, {
+                month: "short",
+                day: "numeric"
+            });
+        }
+
+        function updateOverlay(challenges, activeId) {
+            if (!Array.isArray(challenges) || !challenges.length) return;
+            const active = challenges.find((challenge) => challenge.id === activeId) || challenges[0];
+            const kills = Number(active.kills) || 0;
+            const target = Math.max(1, Number(active.target) || 1);
+            const percent = Math.min(100, Math.round((kills / target) * 100));
+
+            document.getElementById("challengeName").textContent = active.name;
+            document.getElementById("kills").textContent = kills.toLocaleString();
+            document.getElementById("goal").textContent = `/ ${target.toLocaleString()}`;
+            document.getElementById("progressText").textContent = `${percent}% COMPLETE`;
+            document.getElementById("progressFill").style.width = `${percent}%`;
+            document.getElementById("progressBar").setAttribute("aria-valuenow", String(percent));
+            document.getElementById("dateRange").textContent =
+                `${formatDate(active.startDate)} — ${formatDate(active.endDate)}`;
+            document.querySelector(".overlay").classList.remove("is-updating");
+            void document.querySelector(".overlay").offsetWidth;
+            document.querySelector(".overlay").classList.add("is-updating");
+        }
+
+        function loadSavedChallenge() {
+            updateScale(localStorage.getItem(SCALE_KEY));
+            const challenges = JSON.parse(localStorage.getItem(STORAGE_KEY) || "null");
+            if (Array.isArray(challenges) && challenges.length) {
+                updateOverlay(challenges, localStorage.getItem(ACTIVE_KEY));
+            } else {
+                const legacyKills = Number(localStorage.getItem("killuaaKills")) || 0;
+                updateOverlay([{
+                    id: "sniper-monthly",
+                    name: "Sniper kills",
+                    target: 100,
+                    startDate: "",
+                    endDate: "",
+                    kills: legacyKills
+                }], "sniper-monthly");
+            }
+        }
+
+        if (channel) {
+            channel.addEventListener("message", (event) => {
+                if (event.data && event.data.type === "state") {
+                    updateOverlay(event.data.challenges, event.data.activeId);
+                    updateScale(event.data.scale);
+                } else if (event.data && event.data.type === "update") {
+                    document.getElementById("kills").textContent = String(event.data.kills).padStart(2, "0");
+                }
+            });
+        }
+        window.addEventListener("storage", (event) => {
+            if (event.key === STORAGE_KEY || event.key === ACTIVE_KEY || event.key === SCALE_KEY || event.key === "killuaaKills") {
+                loadSavedChallenge();
+            }
+        });
+
+        loadSavedChallenge();
+    </script>
+</body>
+</html>
