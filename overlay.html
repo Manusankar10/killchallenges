@@ -25,6 +25,11 @@
             <span id="progressText">0% COMPLETE</span>
             <span id="dateRange"></span>
         </div>
+        <section class="upcoming-section" id="upcomingSection" aria-label="Upcoming challenges" hidden>
+            <div class="upcoming-heading">UP NEXT</div>
+            <div class="upcoming-list" id="upcomingList"></div>
+            <div class="upcoming-more" id="upcomingMore" hidden></div>
+        </section>
         <div class="overlay-footer">HUNT AS ONE <span>•</span> KILLUAA GAMING</div>
     </main>
 
@@ -62,6 +67,47 @@
             document.getElementById("progressBar").setAttribute("aria-valuenow", String(percent));
             document.getElementById("dateRange").textContent =
                 `${formatDate(active.startDate)} — ${formatDate(active.endDate)}`;
+
+            const activeIndex = challenges.findIndex((challenge) => challenge.id === active.id);
+            const upcoming = challenges
+                .slice(activeIndex + 1)
+                .concat(challenges.slice(0, activeIndex))
+                .filter((challenge) => challenge.id !== active.id);
+            const upcomingSection = document.getElementById("upcomingSection");
+            const upcomingList = document.getElementById("upcomingList");
+            const upcomingMore = document.getElementById("upcomingMore");
+            upcomingSection.hidden = upcoming.length === 0;
+            upcomingList.replaceChildren();
+
+            upcoming.slice(0, 3).forEach((challenge) => {
+                const item = document.createElement("div");
+                item.className = "upcoming-item";
+                const details = document.createElement("div");
+                details.className = "upcoming-details";
+                const name = document.createElement("strong");
+                name.textContent = challenge.name;
+                const count = document.createElement("span");
+                count.textContent = `${Number(challenge.kills) || 0} / ${Math.max(1, Number(challenge.target) || 1)} kills`;
+                details.append(name, count);
+
+                const track = document.createElement("div");
+                track.className = "upcoming-track";
+                track.setAttribute("aria-hidden", "true");
+                const fill = document.createElement("div");
+                fill.className = "upcoming-fill";
+                const challengeTarget = Math.max(1, Number(challenge.target) || 1);
+                fill.style.width = `${Math.min(100, Math.round(((Number(challenge.kills) || 0) / challengeTarget) * 100))}%`;
+                track.append(fill);
+                item.append(details, track);
+                upcomingList.append(item);
+            });
+
+            const extraCount = upcoming.length - 3;
+            upcomingMore.hidden = extraCount <= 0;
+            upcomingMore.textContent = extraCount > 0
+                ? `+ ${extraCount} more challenge${extraCount === 1 ? "" : "s"}`
+                : "";
+
             document.querySelector(".overlay").classList.remove("is-updating");
             void document.querySelector(".overlay").offsetWidth;
             document.querySelector(".overlay").classList.add("is-updating");
